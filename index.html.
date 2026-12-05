@@ -1,0 +1,407 @@
+
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>English Listening</title>
+<style>
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  padding: 18px;
+  background: #101827;
+  color: #f1f5f9;
+  font-family: Arial, sans-serif;
+}
+.container {
+  max-width: 650px;
+  margin: auto;
+}
+h1 { text-align: center; color: #60a5fa; }
+.subtitle {
+  text-align: center;
+  color: #94a3b8;
+  margin-bottom: 25px;
+}
+.panel {
+  background: #1e293b;
+  border: 1px solid #334155;
+  border-radius: 15px;
+  padding: 17px;
+  margin-bottom: 15px;
+}
+label {
+  display: block;
+  margin-bottom: 10px;
+  font-weight: bold;
+}
+textarea {
+  width: 100%;
+  height: 230px;
+  resize: vertical;
+  padding: 14px;
+  border-radius: 10px;
+  border: 1px solid #475569;
+  background: #0f172a;
+  color: white;
+  font-size: 16px;
+  line-height: 1.6;
+  outline: none;
+}
+textarea:focus { border-color: #60a5fa; }
+select {
+  width: 100%;
+  padding: 12px;
+  border-radius: 8px;
+  background: #0f172a;
+  color: white;
+  border: 1px solid #475569;
+  font-size: 15px;
+}
+.setting { margin: 18px 0; }
+.setting-title {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+input[type=range] {
+  width: 100%;
+  accent-color: #3b82f6;
+}
+.buttons {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+  margin-top: 15px;
+}
+button {
+  padding: 14px 8px;
+  border: none;
+  border-radius: 9px;
+  font-size: 15px;
+  font-weight: bold;
+  cursor: pointer;
+}
+.play { background: #2563eb; color: white; }
+.pause { background: #d97706; color: white; }
+.stop { background: #dc2626; color: white; }
+.resume { background: #059669; color: white; }
+.secondary { background: #334155; color: white; }
+button:active { opacity: .75; }
+#status {
+  text-align: center;
+  color: #60a5fa;
+  margin-top: 17px;
+  min-height: 22px;
+}
+.note {
+  color: #94a3b8;
+  font-size: 13px;
+  line-height: 1.6;
+  margin-top: 12px;
+}
+.counter {
+  text-align: right;
+  font-size: 12px;
+  color: #94a3b8;
+  margin-top: 7px;
+}
+</style>
+</head>
+
+<body>
+<div class="container">
+
+<h1>🎧 English Listening</h1>
+<div class="subtitle">Your personal English text reader</div>
+
+<div class="panel">
+  <label>📄 Dán văn bản tiếng Anh vào đây</label>
+  <textarea id="text" placeholder="Paste your English text here..."></textarea>
+  <div class="counter" id="counter">0 ký tự</div>
+
+  <div class="buttons">
+    <button class="secondary" onclick="clearText()">Xóa văn bản</button>
+    <button class="secondary" onclick="pasteText()">Dán văn bản</button>
+  </div>
+</div>
+
+<div class="panel">
+  <label>🗣️ Chọn giọng đọc</label>
+  <select id="voice">
+    <option>Đang tải giọng đọc...</option>
+  </select>
+
+  <div class="setting">
+    <div class="setting-title">
+      <label>⚡ Tốc độ đọc</label>
+      <strong id="rateValue">1.0x</strong>
+    </div>
+    <input type="range" id="rate"
+      min="0.5" max="2" step="0.1" value="1">
+    <div class="setting-title">
+      <small>0.5x – Chậm</small>
+      <small>2.0x – Nhanh</small>
+    </div>
+  </div>
+
+  <div class="setting">
+    <div class="setting-title">
+      <label>🎵 Cao độ giọng đọc</label>
+      <strong id="pitchValue">1.0</strong>
+    </div>
+    <input type="range" id="pitch"
+      min="0.5" max="2" step="0.1" value="1">
+  </div>
+</div>
+
+<div class="panel">
+  <label>🎮 Điều khiển nghe</label>
+  <div class="buttons">
+    <button class="play" onclick="startReading()">▶ Phát</button>
+    <button class="pause" onclick="pauseReading()">⏸ Tạm dừng</button>
+    <button class="resume" onclick="resumeReading()">▶ Tiếp tục</button>
+    <button class="stop" onclick="stopReading()">⏹ Dừng</button>
+  </div>
+  <div id="status">Sẵn sàng đọc văn bản</div>
+  <p class="note">
+    Lưu ý: Tốc độ và cao độ có thể thay đổi ngay trong lúc nghe.
+    Nếu văn bản dài, website sẽ tự chia thành từng đoạn để đọc lần lượt.
+  </p>
+</div>
+
+</div>
+
+<script>
+const synth = window.speechSynthesis;
+const textBox = document.getElementById("text");
+const voiceSelect = document.getElementById("voice");
+const rateInput = document.getElementById("rate");
+const pitchInput = document.getElementById("pitch");
+const statusBox = document.getElementById("status");
+
+let voices = [];
+let chunks = [];
+let currentIndex = 0;
+let currentUtterance = null;
+let isPlaying = false;
+let isPaused = false;
+let session = 0;
+
+function loadVoices() {
+  voices = synth.getVoices();
+
+  const oldValue = voiceSelect.value;
+  voiceSelect.innerHTML = "";
+
+  const englishVoices = voices.filter(v =>
+    v.lang.toLowerCase().startsWith("en")
+  );
+
+  const available = englishVoices.length
+    ? englishVoices : voices;
+
+  if (!available.length) {
+    voiceSelect.add(new Option(
+      "Chưa tìm thấy giọng đọc", ""
+    ));
+    return;
+  }
+
+  available.forEach((v, i) => {
+    const option = new Option(
+      `${v.name} (${v.lang})`, v.name
+    );
+    voiceSelect.add(option);
+  });
+
+  if (available.some(v => v.name === oldValue)) {
+    voiceSelect.value = oldValue;
+  } else {
+    const preferred = available.find(v =>
+      v.lang === "en-US"
+    ) || available.find(v =>
+      v.lang === "en-GB"
+    ) || available[0];
+
+    voiceSelect.value = preferred.name;
+  }
+}
+
+loadVoices();
+if (synth.onvoiceschanged !== undefined) {
+  synth.onvoiceschanged = loadVoices;
+}
+
+function getSelectedVoice() {
+  return voices.find(v =>
+    v.name === voiceSelect.value
+  ) || null;
+}
+
+function splitText(text) {
+  const sentences = text.match(/[^.!?]+[.!?]+|[^.!?]+$/g) || [];
+  const result = [];
+  let current = "";
+
+  sentences.forEach(sentence => {
+    sentence = sentence.trim();
+    if (!sentence) return;
+
+    if ((current + " " + sentence).length <= 220) {
+      current += (current ? " " : "") + sentence;
+    } else {
+      if (current) result.push(current);
+      current = "";
+
+      while (sentence.length > 220) {
+        let cut = sentence.lastIndexOf(" ", 220);
+        if (cut < 1) cut = 220;
+        result.push(sentence.slice(0, cut).trim());
+        sentence = sentence.slice(cut).trim();
+      }
+      current = sentence;
+    }
+  });
+
+  if (current) result.push(current);
+  return result;
+}
+
+function speakNext(mySession) {
+  if (mySession !== session || !isPlaying || isPaused) return;
+
+  if (currentIndex >= chunks.length) {
+    isPlaying = false;
+    currentUtterance = null;
+    statusBox.textContent = "✓ Đã đọc xong văn bản!";
+    return;
+  }
+
+  const utterance = new SpeechSynthesisUtterance(
+    chunks[currentIndex]
+  );
+
+  currentUtterance = utterance;
+  utterance.voice = getSelectedVoice();
+  utterance.lang = utterance.voice
+    ? utterance.voice.lang : "en-US";
+  utterance.rate = Number(rateInput.value);
+  utterance.pitch = Number(pitchInput.value);
+
+  statusBox.textContent =
+    `Đang đọc đoạn ${currentIndex + 1}/${chunks.length}`;
+
+  utterance.onend = () => {
+    if (mySession !== session) return;
+    currentIndex++;
+    speakNext(mySession);
+  };
+
+  utterance.onerror = (event) => {
+    if (mySession !== session) return;
+    if (event.error === "canceled" ||
+        event.error === "interrupted") return;
+
+    isPlaying = false;
+    statusBox.textContent =
+      "Lỗi phát âm thanh: " + event.error;
+  };
+
+  synth.speak(utterance);
+}
+
+function startReading() {
+  const content = textBox.value.trim();
+
+  if (!content) {
+    alert("Hãy dán văn bản tiếng Anh trước!");
+    return;
+  }
+
+  if (!("speechSynthesis" in window)) {
+    alert("Trình duyệt không hỗ trợ đọc văn bản.");
+    return;
+  }
+
+  session++;
+  synth.cancel();
+
+  chunks = splitText(content);
+  currentIndex = 0;
+  isPlaying = true;
+  isPaused = false;
+
+  speakNext(session);
+}
+
+function pauseReading() {
+  if (isPlaying && !isPaused) {
+    synth.pause();
+    isPaused = true;
+    statusBox.textContent = "Đang tạm dừng";
+  }
+}
+
+function resumeReading() {
+  if (isPlaying && isPaused) {
+    isPaused = false;
+    synth.resume();
+    statusBox.textContent = "Đang tiếp tục đọc...";
+  }
+}
+
+function stopReading() {
+  session++;
+  synth.cancel();
+  isPlaying = false;
+  isPaused = false;
+  currentIndex = 0;
+  currentUtterance = null;
+  statusBox.textContent = "Đã dừng";
+}
+
+function clearText() {
+  stopReading();
+  textBox.value = "";
+  updateCounter();
+}
+
+async function pasteText() {
+  try {
+    textBox.value = await navigator.clipboard.readText();
+    updateCounter();
+  } catch (e) {
+    alert("Không thể tự dán. Hãy nhấn giữ ô văn bản và chọn Dán.");
+  }
+}
+
+function updateCounter() {
+  document.getElementById("counter").textContent =
+    textBox.value.length.toLocaleString("vi-VN") + " ký tự";
+}
+
+textBox.addEventListener("input", updateCounter);
+
+rateInput.addEventListener("input", () => {
+  document.getElementById("rateValue").textContent =
+    Number(rateInput.value).toFixed(1) + "x";
+
+  if (currentUtterance) {
+    currentUtterance.rate = Number(rateInput.value);
+  }
+});
+
+pitchInput.addEventListener("input", () => {
+  document.getElementById("pitchValue").textContent =
+    Number(pitchInput.value).toFixed(1);
+
+  if (currentUtterance) {
+    currentUtterance.pitch = Number(pitchInput.value);
+  }
+});
+
+</script>
+</body>
+</html>
